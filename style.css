@@ -357,6 +357,7 @@ select,
 }
 
 .problem-card {
+  position: relative;
   width: 100%;
   background: var(--card);
   border-radius: var(--radius);
@@ -365,6 +366,41 @@ select,
   flex-direction: column;
   align-items: center;
   gap: 20px;
+}
+
+.break-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--card);
+  border-radius: var(--radius);
+}
+
+.break-overlay.hidden {
+  display: none;
+}
+
+.break-title {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--good);
+}
+
+.break-sub {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.break-count {
+  margin-top: 8px;
+  font-size: 4rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 
 .problem {

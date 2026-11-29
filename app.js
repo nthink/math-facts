@@ -358,6 +358,17 @@ let inputLocked = false;
 let deadline = 0;
 let timerHandle = null;
 
+// A first-try-correct streak of BREAK_STREAK (and every multiple of it)
+// earns a short breather. The countdown is frozen for the duration, so the
+// break costs no quiz time.
+const BREAK_STREAK = 15;
+const BREAK_SECONDS = 5;
+const breakOverlayEl = document.getElementById("break-overlay");
+const breakCountEl = document.getElementById("break-count");
+let onBreak = false;
+let breakStartedAt = 0;
+let breakHandle = null;
+
 function formatCountdown(ms) {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
@@ -569,6 +580,9 @@ function startQuiz() {
   streak = 0;
   quizActive = true;
   inputLocked = false;
+  clearInterval(breakHandle);
+  onBreak = false;
+  breakOverlayEl.classList.add("hidden");
 
   correctCountEl.textContent = "0";
   updateStreakDisplay();
@@ -583,7 +597,41 @@ function startQuiz() {
   timerHandle = setInterval(tick, 100);
 }
 
+function startBreak() {
+  onBreak = true;
+  inputLocked = true;
+  breakStartedAt = performance.now();
+  answerInput.disabled = true;
+  helpBtn.disabled = true;
+  breakOverlayEl.querySelector(".break-title").textContent = `${streak} in a row! 🔥`;
+  breakOverlayEl.classList.remove("hidden");
+
+  let secondsLeft = BREAK_SECONDS;
+  breakCountEl.textContent = String(secondsLeft);
+  breakHandle = setInterval(() => {
+    secondsLeft -= 1;
+    if (secondsLeft > 0) {
+      breakCountEl.textContent = String(secondsLeft);
+      return;
+    }
+    endBreak();
+  }, 1000);
+}
+
+function endBreak() {
+  clearInterval(breakHandle);
+  breakHandle = null;
+  breakOverlayEl.classList.add("hidden");
+  if (!onBreak) return;
+  // Push the deadline out by however long the break lasted so it cost no time.
+  deadline += performance.now() - breakStartedAt;
+  onBreak = false;
+  inputLocked = false;
+  if (quizActive) nextProblem();
+}
+
 function tick() {
+  if (onBreak) return;
   const remaining = deadline - performance.now();
   const elapsed = totalDurationMs - remaining;
   if (elapsed > 4000 && correctCount > 0) {
@@ -653,6 +701,15 @@ function handleInput() {
     updateStreakDisplay();
     answerInput.classList.remove("incorrect");
     answerInput.classList.add("correct");
+    if (streak > 0 && streak % BREAK_STREAK === 0) {
+      // Lock immediately so nothing else can be typed during the short
+      // "correct" flash before the break overlay appears.
+      inputLocked = true;
+      setTimeout(() => {
+        if (quizActive) startBreak();
+      }, 120);
+      return;
+    }
     setTimeout(() => {
       if (quizActive) nextProblem();
     }, 120);
@@ -675,6 +732,9 @@ function handleInput() {
 function finishQuiz() {
   quizActive = false;
   clearInterval(timerHandle);
+  clearInterval(breakHandle);
+  onBreak = false;
+  breakOverlayEl.classList.add("hidden");
   answerInput.blur();
   resultCorrectEl.textContent = String(correctCount);
   resultMissedEl.textContent = String(missedCount);
