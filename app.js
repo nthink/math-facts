@@ -162,7 +162,12 @@ const OPS = [
 const MODES = [
   { id: "regular", label: "Regular Drilling" },
   { id: "mixedGroup", label: "Mixed Group Drilling" },
+  { id: "scramble", label: "Scramble Game", note: "all sets mixed · 45 in a row" },
 ];
+
+// Scramble Game rules.
+const SCRAMBLE_GOAL = 45;   // correct in a row to pass
+const SCRAMBLE_MISSES = 2;  // misses (wrong or out of time) before you're out
 
 function makeGroups(groupFacts) {
   return groupFacts.map((facts, j) => {
@@ -271,6 +276,7 @@ function saveReports() {
 const FLOWS = {
   regular: ["mode", "op", "set", "group", "order", "time", "study"],
   mixedGroup: ["mode", "op", "set", "bundle", "time"],
+  scramble: ["mode", "time"],
 };
 
 const choiceOf = (key) => state.choices.find((c) => c.key === key);
@@ -278,7 +284,7 @@ const choiceOf = (key) => state.choices.find((c) => c.key === key);
 function stepFor(key) {
   switch (key) {
     case "mode":
-      return { key, title: "Main Menu", items: MODES.map((m) => ({ label: m.label, value: m })) };
+      return { key, title: "Main Menu", items: MODES.map((m) => ({ label: m.label, note: m.note, value: m })) };
     case "op":
       return { key, title: "Choose one...", items: OPS.map((o) => ({ label: o.label, value: o })) };
     case "set":
@@ -362,6 +368,20 @@ function activateRow(idx) {
 function buildConfig() {
   const get = (k) => choiceOf(k);
   const mode = get("mode").value.id;
+  if (mode === "scramble") {
+    // Every fact from every Addition, Subtraction, Multiplication and Division set.
+    const seen = new Map();
+    for (const op of OPS) {
+      if (!SETS[op.id] || op.id === "frac") continue;
+      for (const s of SETS[op.id]) for (const g of s.groups) for (const f of g.facts) if (!seen.has(f.prompt)) seen.set(f.prompt, f);
+    }
+    return {
+      game: true, facts: [...seen.values()], order: "mixed", study: false,
+      title: "Scramble Game · all Addition, Subtraction, Multiplication & Division facts",
+      rules: `Get ${SCRAMBLE_GOAL} right in a row to pass. ${SCRAMBLE_MISSES} misses and you're out.`,
+      timeMs: get("time").value.ms, timeLabel: get("time").label,
+    };
+  }
   const op = get("op").value;
   const set = get("set").value;
   let groups, title, order, study = false;
@@ -450,7 +470,8 @@ function renderReady() {
       h("div", { class: "card-head" }, "Drilling is about to begin!"),
       h("div", { class: "card-body center" },
         h("p", { class: "ready-what" }, cfg.title),
-        h("p", {}, `${cfg.facts.length} facts · ${cfg.timeLabel} each`),
+        h("p", {}, cfg.game ? cfg.rules : `${cfg.facts.length} facts · ${cfg.timeLabel} each`),
+        cfg.game ? h("p", {}, `${cfg.facts.length} different facts · ${cfg.timeLabel} each`) : null,
         h("p", {}, "Hit Enter to start."),
         h("p", {}, "Hit Back to exit."),
         h("button", { class: "btn", type: "button", onclick: begin }, "Begin"))),
@@ -517,11 +538,31 @@ function renderStudy() {
 }
 
 function renderDrillShell() {
-  view.replaceChildren(exitButton(), drillTag(), h("div", { class: "equation", id: "eq" }), h("div", { class: "overlay", id: "overlay" }));
+  view.replaceChildren(
+    exitButton(), drillTag(),
+    state.cfg.game ? h("div", { class: "hud", id: "hud" }) : null,
+    h("div", { class: "equation", id: "eq" }), h("div", { class: "overlay", id: "overlay" }));
+  updateHud();
 }
+
+function updateHud() {
+  const d = state.drill, el = $("#hud");
+  if (!d || !el) return;
+  el.replaceChildren(
+    h("span", {}, "In a row ", h("b", {}, `${d.streak} / ${SCRAMBLE_GOAL}`)),
+    h("span", { class: "strikes" }, "Misses ",
+      ...Array.from({ length: SCRAMBLE_MISSES }, (_, i) => h("i", { class: "strike" + (i < d.strikes ? " on" : "") }))));
+}
+
+const pickRandom = (list, avoid) => {
+  let f;
+  do { f = list[Math.floor(Math.random() * list.length)]; } while (list.length > 1 && avoid && f.prompt === avoid);
+  return { ...f, missed: false };
+};
 
 function renderSummary() {
   const r = state.last;
+  if (r.game) return renderGameSummary(r);
   const rows = [
     ["Facts", r.total], ["Right the first time", r.firstTry],
     ["Wrong numbers", r.wrong], ["Out of time", r.timeouts], ["Total time", formatMs(r.ms)],
@@ -540,12 +581,33 @@ function renderSummary() {
   );
 }
 
+function renderGameSummary(r) {
+  const rows = [
+    ["Best run in a row", r.best], ["Right", r.firstTry], ["Misses", r.wrong + r.timeouts],
+    ["Facts asked", r.total], ["Total time", formatMs(r.ms)],
+  ];
+  view.replaceChildren(
+    h("div", { class: "card" },
+      h("div", { class: "card-head" }, r.passed ? "You passed!" : `Out after ${SCRAMBLE_MISSES} misses`),
+      h("div", { class: "card-body center" },
+        h("div", { class: "ready-what" }, r.title),
+        h("div", { class: "score" }, `${r.best} in a row`, h("small", {}, r.passed ? `${SCRAMBLE_GOAL} reached` : `${SCRAMBLE_GOAL} needed to pass`)),
+        h("div", { class: "stats" }, rows.map(([k, v]) => h("div", { class: "stat" }, k, h("b", {}, String(v))))),
+        r.missed.length ? h("div", { class: "missed" }, h("h4", {}, "Facts to practice"), r.missed.map((t) => h("div", {}, t))) : null),
+      h("div", { class: "card-foot" },
+        h("button", { class: "btn", type: "button", onclick: startDrill }, "Play again"),
+        h("button", { class: "btn ghost", type: "button", onclick: backToMenu }, "Menu"))),
+  );
+}
+
 function renderReport() {
   const items = [...state.reports].reverse().map((r) =>
     h("div", { class: "report-item" },
       h("div", { class: "report-title" }, r.title),
       h("div", { class: "report-meta" },
-        `${formatClock(r.when)} · ${r.timeLabel} · ${r.firstTry} of ${r.total} first try · ${r.wrong} wrong · ${r.timeouts} out of time · ${formatMs(r.ms)}`)));
+        r.game
+          ? `${formatClock(r.when)} · ${r.timeLabel} · ${r.passed ? "Passed" : "Not passed"} · best ${r.best} in a row · ${r.wrong + r.timeouts} misses · ${formatMs(r.ms)}`
+          : `${formatClock(r.when)} · ${r.timeLabel} · ${r.firstTry} of ${r.total} first try · ${r.wrong} wrong · ${r.timeouts} out of time · ${formatMs(r.ms)}`)));
   view.replaceChildren(
     h("div", { class: "card" },
       h("div", { class: "card-head" }, "Report"),
@@ -592,11 +654,13 @@ function nextStudy() {
 
 function startDrill() {
   const cfg = state.cfg;
-  const queue = cfg.facts.map((f) => ({ ...f, missed: false }));
+  const queue = cfg.game ? [] : cfg.facts.map((f) => ({ ...f, missed: false }));
   if (cfg.order === "mixed") shuffle(queue);
   state.drill = {
     cfg, all: queue.slice(), queue, phase: "idle", token: ++state.drillToken,
     firstTry: 0, wrong: 0, timeouts: 0, startedAt: performance.now(),
+    // Scramble Game
+    streak: 0, best: 0, strikes: 0, asked: 0, missedList: [], last: "",
   };
   state.screen = "drill";
   render();
@@ -606,7 +670,12 @@ function startDrill() {
 function askNext() {
   const d = state.drill;
   if (!d) return;
-  if (d.queue.length === 0) { finishDrill(); return; }
+  if (d.cfg.game) {
+    d.queue = [pickRandom(d.cfg.facts, d.last)];
+    d.last = d.queue[0].prompt;
+    d.asked += 1;
+    updateHud();
+  } else if (d.queue.length === 0) { finishDrill(); return; }
   const f = d.queue[0];
   d.phase = "asking";
   stage.dataset.phase = "asking";
@@ -647,6 +716,12 @@ function onCorrect() {
   stage.dataset.phase = "correct";
   if (!f.missed) d.firstTry += 1;
   d.queue.shift();
+  if (d.cfg.game) {
+    d.streak += 1;
+    d.best = Math.max(d.best, d.streak);
+    updateHud();
+    if (d.streak >= SCRAMBLE_GOAL) { d.passed = true; finishDrill(); return; }
+  }
   $("#overlay").replaceChildren(h("div", { class: "pill-correct" }, "✓ Correct!"));
   const token = d.token;
   setTimeout(() => {
@@ -662,15 +737,25 @@ function onFeedback(title, kind) {
   stage.dataset.phase = "feedback";
   f.missed = true;
   if (kind === "wrong") d.wrong += 1; else d.timeouts += 1;
+  let hint = "Press Enter to continue";
+  if (d.cfg.game) {
+    d.strikes += 1;
+    d.streak = 0;
+    d.missedList.push(f.text);
+    updateHud();
+    if (d.strikes >= SCRAMBLE_MISSES) hint = "Press Enter to see your result";
+  }
   $("#overlay").replaceChildren(
-    infoPanel(title, "Press Enter to continue", continueAfterFeedback, { cls: kind === "timeout" ? "timeout" : "", fact: f }),
+    infoPanel(title, hint, continueAfterFeedback, { cls: kind === "timeout" ? "timeout" : "", fact: f }),
   );
 }
 
 // The missed fact stays at the front of the queue, so it comes right back.
 function continueAfterFeedback() {
   const d = state.drill;
-  if (d && d.phase === "feedback") askNext();
+  if (!d || d.phase !== "feedback") return;
+  if (d.cfg.game && d.strikes >= SCRAMBLE_MISSES) { finishDrill(); return; }
+  askNext();
 }
 
 function finishDrill() {
@@ -678,9 +763,10 @@ function finishDrill() {
   stopTimer();
   state.last = {
     title: d.cfg.title, timeLabel: d.cfg.timeLabel, when: Date.now(),
-    total: d.all.length, firstTry: d.firstTry, wrong: d.wrong, timeouts: d.timeouts,
+    total: d.cfg.game ? d.asked : d.all.length, firstTry: d.firstTry, wrong: d.wrong, timeouts: d.timeouts,
     ms: Math.round(performance.now() - d.startedAt),
-    missed: d.all.filter((f) => f.missed).map((f) => f.text),
+    missed: d.cfg.game ? d.missedList : d.all.filter((f) => f.missed).map((f) => f.text),
+    game: !!d.cfg.game, passed: !!d.passed, best: d.best,
   };
   state.reports.push(state.last);
   saveReports();
