@@ -161,7 +161,7 @@ button { font: inherit; }
   color: #fff;
 }
 
-.menu-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.menu-left { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
 .menu-item .arrow { opacity: 0; color: var(--accent); }
 .menu-item.is-active .arrow { opacity: 1; }
 .menu-item.is-continue { font-weight: 700; color: var(--accent); }
@@ -245,7 +245,9 @@ button { font: inherit; }
 .equation {
   display: flex;
   align-items: center;
-  gap: 0.35em;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3em;
   font-size: clamp(44px, 10vw, 96px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -256,13 +258,39 @@ button { font: inherit; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.6ch;
+  min-width: calc(var(--n, 2) * 0.62em + 0.5em);
   height: 1.25em;
-  padding: 0 0.3em;
-  border-bottom: 4px solid var(--accent);
+  padding: 0 0.15em;
+  border-bottom: 4px solid var(--line-2);
   color: var(--accent);
 }
 
+.slot.is-next { border-color: var(--accent); }
+
+.lit { color: var(--soft); }
+
+.bar {
+  text-decoration: overline;
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0;
+}
+
+.prompt { white-space: nowrap; }
+
+.drill-tag {
+  position: absolute;
+  top: 18px;
+  left: 0;
+  right: 0;
+  padding: 0 130px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ready-what { font-weight: 700; color: var(--text); }
+
+/* Slots must keep their layout colour rules after .is-next */
 .stage[data-phase="correct"] .slot { color: var(--good); border-color: var(--good); }
 .stage[data-phase="feedback"] .slot { color: var(--bad); border-color: var(--bad); }
 .stage[data-phase="study"] .slot { color: var(--soft); border-color: var(--line-2); }
