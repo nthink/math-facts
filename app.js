@@ -377,7 +377,7 @@ function buildConfig() {
     }
     return {
       game: true, facts: [...seen.values()], order: "mixed", study: false,
-      title: "Scramble Game · all Addition, Subtraction, Multiplication & Division facts",
+      title: "Scramble Game · all sets",
       rules: `Get ${SCRAMBLE_GOAL} right in a row to pass. ${SCRAMBLE_MISSES} misses and you're out.`,
       timeMs: get("time").value.ms, timeLabel: get("time").label,
     };
